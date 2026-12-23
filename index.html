@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#164c40">
+  <title>倉庫番小幫手</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="lib/xlsx.full.min.js"></script>
+  <script defer src="./stock.js"></script>
+  <!-- @zxing/library 0.21.3，授權檔見 lib/zxing.LICENSE.txt -->
+  <script defer src="./lib/zxing.min.js"></script>
+  <script defer src="./scanner.js"></script>
+  <script defer src="./issues.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 3.5 5.5V11c0 5 4 9 8.5 11 4.5-2 8.5-6 8.5-11V5.5z"/><path d="m8.5 11.5 2.5 2.6 5-5.2"/></symbol>
+    <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2"/></symbol>
+    <symbol id="upload" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 14v4q0 3 3 3h10q3 0 3-3v-4"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.75"/></symbol>
+    <symbol id="barcode" viewBox="0 0 24 24"><path d="M2.5 5v14M6 5v14m3-14v14m4-14v14m4-14v14m4-14v14"/></symbol>
+    <symbol id="camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></symbol>
+    <symbol id="flash" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></symbol>
+    <symbol id="calculator" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 6h8M8 11h.1m3.9 0h.1m3.9 0h.1M8 14.5h.1m3.9 0h.1m3.9 0V18M8 18h.1m3.9 0h.1"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m8 12 2.7 2.8L16.5 9"/></symbol>
+    <symbol id="reset" viewBox="0 0 24 24"><path d="M3.5 4v6h6m-6 0a8.5 8.5 0 1 1 2 8"/></symbol>
+    <symbol id="sheet" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM13 2v7h7M8.5 12l6 6m0-6-6 6"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></symbol>
+    <symbol id="list" viewBox="0 0 24 24"><path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 14q0 1 2 1h8q2 0 2-1l1-14M10 10v7m4-7v7"/></symbol>
+  </svg>
+  <header>
+    <div class="container topbar">
+      <h1><img src="./icon.svg" width="40" height="40" alt="">倉庫番小幫手</h1>
+      <span id="todayLabel"><svg class="ico"><use href="#calendar"/></svg><time id="today"></time></span>
+      <span id="storage"><svg class="ico"><use href="#shield"/></svg><span id="storageText">僅存於本機</span></span>
+    </div>
+  </header>
+  <main class="container">
+    <nav class="modes" aria-label="作業切換">
+      <button id="countTab" aria-pressed="true" aria-controls="countPage">盤點</button>
+      <button id="issueTab" aria-pressed="false" aria-controls="issuePage">發料</button>
+      <button id="returnTab" aria-pressed="false" aria-controls="returnPage">回料盤損</button>
+    </nav>
+    <p class="warning" id="storageWarning" role="alert" hidden></p>
+    <div class="workspace" id="countPage">
+      <section class="import-panel" aria-labelledby="importTitle">
+        <div class="import-info">
+          <h2 id="importTitle"><span class="step">1</span>匯入庫存清單</h2>
+          <p id="importHint">支援 .xls、.xlsx、.csv、.txt、.htm、.html</p>
+          <div id="importMeta" hidden>
+            <p><span id="fileName"></span><span id="rowCount"></span></p>
+            <p id="importTime"></p>
+          </div>
+        </div>
+        <div class="import-actions">
+          <input type="file" id="stockFile" accept=".xls,.xlsx,.csv,.txt,.htm,.html" hidden>
+          <button class="primary" id="chooseFile" disabled><svg class="ico"><use href="#upload"/></svg><span>選擇檔案</span></button>
+          <button class="plain" id="viewStock" hidden><svg class="ico"><use href="#list"/></svg>查看庫存清單</button>
+        </div>
+        <svg class="warehouse-art" viewBox="0 0 422 160" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+          <defs>
+            <g id="parcel">
+              <path d="M0 0h46v35H0z" fill="#edb767"/>
+              <path d="M31 0h15v35H31z" fill="#d79349"/>
+              <path d="M12 0h7v12l-3.5-2-3.5 2z" fill="#fff0bb"/>
+              <path d="M4 28h11v3H4z" fill="#915f30"/>
+            </g>
+            <g id="wheel">
+              <circle r="17" fill="#153f39"/><circle r="9" fill="#90bcb0"/><circle r="4" fill="#315e55"/>
+            </g>
+          </defs>
+          <!-- 倉庫外牆、卸貨門與地面 -->
+          <path d="M9 136h407M30 145h38m303 0h30" stroke="#a8d1bd" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M0 135V86l49-19 76 20v48" fill="#daeee3"/>
+          <path d="M67 135V56l98-39 97 39v79z" fill="#c6e4d5"/>
+          <path d="M165 17h93l97 39h-93z" fill="#a1cebb"/>
+          <path d="M262 56h93v79h-93z" fill="#b6dcca"/>
+          <path d="m61 57 104-41 100 40" stroke="#93c7b0" stroke-width="6" fill="none" stroke-linejoin="round"/>
+          <path d="M278 63h62v16h-62zM85 64h23v15H85zm30 0h23v15h-23z" fill="#eefaf0"/>
+          <path d="M157 63h85v72h-85z" fill="#88bfaa"/>
+          <path d="M162 68h75v28h-75z" fill="#a9d7c3"/>
+          <path d="M162 75h75m-75 7h75m-75 7h75" stroke="#79b39f" stroke-width="2"/>
+          <g fill="#f5fcf5"><path d="M10 51h54a9 9 0 0 0-13-8 13 13 0 0 0-25 1q-11-3-16 7M306 27h59q-5-10-15-8a13 13 0 0 0-24-2q-15-1-20 10"/></g>
+          <ellipse cx="226" cy="140" rx="155" ry="7" fill="#8ebda9" opacity=".48"/>
+          <!-- 棧板和紙箱 -->
+          <use href="#parcel" x="85" y="94"/><use href="#parcel" x="133" y="94"/>
+          <use href="#parcel" x="108" y="57"/>
+          <path fill="#96653d" d="M80 130h104v5H80zm5 5h12v5H85zm42 0h12v5h-12zm40 0h12v5h-12z"/>
+          <!-- 堆高機 -->
+          <path fill="#28574f" d="M201 47h9v83h-9zM189 66h8v62h-8z"/>
+          <path fill="#173f39" d="M113 124h89v5h-89zM200 52h10v5h-10zM200 68h10v5h-10z"/>
+          <path d="M225 97l17-57h64l15 61m-23-59v51" fill="none" stroke="#184b41" stroke-width="7" stroke-linejoin="round"/>
+          <path d="M237 35h72v9h-72z" fill="#286d5c"/>
+          <path d="M290 34v-4q0-6 5-6t5 6v4" fill="#e79d36"/>
+          <path d="m243 95 10-23m-7-3 15 6m9 12h15q6 0 6-9V66" fill="none" stroke="#1c5046" stroke-width="5" stroke-linecap="round"/>
+          <path d="M208 92h36l16 14h25l12-22h41q14 0 14 14v22q0 9-10 9H208z" fill="#ffbd49"/>
+          <path d="M211 95h28l14 15h38l8-15h53v21H215z" fill="#f7ab33"/>
+          <path d="M212 121h138v10H212z" fill="#32665a"/>
+          <path d="M310 101h24m-24 6h24" stroke="#98632a" stroke-width="3" stroke-linecap="round"/>
+          <use href="#wheel" x="235" y="126"/><use href="#wheel" x="322" y="126"/>
+          <path d="m376 138 9-29h5l9 29" fill="#e3934e"/><path d="M382 119h11l2 7h-15z" fill="#fff7d7"/><path d="M373 138h29" stroke="#32665a" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+      </section>
+      <div id="importWarning" class="warning" role="alert" hidden></div>
+
+      <section class="card count-card" aria-labelledby="countTitle">
+        <div class="section-head">
+          <h2 id="countTitle"><span class="step">2</span><span id="formTitle">盤點</span></h2>
+          <button id="resetForm" class="plain"><svg class="ico"><use href="#reset"/></svg><span>清空欄位</span></button>
+        </div>
+        <form id="countForm" novalidate autocomplete="off">
+          <div class="field">
+            <div class="part-label"><label for="partNo">料號</label><span id="flag" class="flag" role="status" hidden></span></div>
+            <div class="input-with-action" id="partNoWrap">
+              <svg class="ico"><use href="#barcode"/></svg>
+              <input id="partNo" placeholder="輸入料號或部分字元" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="partNoOptions" spellcheck="false" autocapitalize="characters" autocorrect="off" enterkeyhint="next">
+              <button type="button" class="disclose" aria-label="顯示料號選項" aria-controls="partNoOptions"><svg class="ico"><use href="#down"/></svg></button>
+              <button type="button" id="scanPart" aria-label="掃描料號 QR Code" aria-haspopup="dialog" aria-controls="scanDialog"><svg class="ico" aria-hidden="true"><use href="#camera"/></svg><span>掃描</span></button>
+              <div class="options" id="partNoOptions" role="listbox" aria-label="料號選項" hidden></div>
+            </div>
+            <div id="locationChoices" role="group" aria-label="點選儲位帶入帳上數" hidden>
+              <div class="location-heading"><span>儲位</span><span>帳上數</span></div>
+              <div id="locationRows"></div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="location">儲位</label>
+            <div class="input-with-action" id="locationWrap">
+              <svg class="ico"><use href="#pin"/></svg>
+              <input id="location" placeholder="輸入或選擇儲位" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="locationOptions" spellcheck="false" autocapitalize="characters" autocorrect="off" enterkeyhint="next">
+              <button type="button" class="disclose" aria-label="顯示儲位選項" aria-controls="locationOptions"><svg class="ico"><use href="#down"/></svg></button>
+              <div class="options" id="locationOptions" role="listbox" aria-label="儲位選項" hidden></div>
+            </div>
+          </div>
+          <div class="quantities">
+            <div class="field">
+              <label for="systemQty">系統帳上數</label>
+              <div class="input-with-action balance">
+                <input id="systemQty" readonly tabindex="-1" placeholder="—">
+              </div>
+            </div>
+            <div class="field">
+              <div class="actual-heading">
+                <label for="actual">實際盤點數</label>
+                <span id="actualPreview" role="status" hidden></span>
+              </div>
+              <div class="input-with-action actual-entry">
+                <input id="actual" type="text" inputmode="text" placeholder="數量或算式" required enterkeyhint="done" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="actualPreview actualError">
+                <button type="button" id="openCalculator" aria-label="開啟計算機" aria-haspopup="dialog" aria-controls="calcDialog"><svg class="ico" aria-hidden="true"><use href="#calculator"/></svg></button>
+              </div>
+            </div>
+            <p id="actualError" role="alert" hidden></p>
+          </div>
+          <div class="totals" aria-live="polite" aria-atomic="true">
+            <div><span>倉庫</span><strong id="warehouse">—</strong></div>
+            <div><span id="diffLabel">盤盈虧</span><strong id="diff">—</strong></div>
+          </div>
+          <p class="warning" id="formError" role="alert" hidden></p>
+          <button class="primary" id="save" disabled>
+            <svg class="ico"><use href="#check"/></svg><span>登記</span>
+          </button>
+        </form>
+      </section>
+
+      <section class="card records-card" aria-labelledby="recordsTitle">
+        <div class="section-head">
+          <h2 id="recordsTitle"><span class="step">3</span><span id="scopeTitle">今日紀錄</span><span id="recordCount">0 筆</span></h2>
+          <div class="date-control">
+            <svg class="ico"><use href="#calendar"/></svg>
+            <select id="scope" aria-label="紀錄及匯出日期"><option value="today">今天</option><option value="all">全部</option></select>
+            <svg class="ico"><use href="#down"/></svg>
+          </div>
+        </div>
+        <div class="export-actions">
+          <button id="export" disabled><svg class="ico"><use href="#sheet"/></svg>匯出 Excel</button>
+          <button id="copyRecords" disabled><svg class="ico"><use href="#copy"/></svg>複製到剪貼簿</button>
+        </div>
+        <div id="empty">
+          <svg viewBox="0 0 150 116" aria-hidden="true">
+            <ellipse cx="76" cy="105" rx="53" ry="6" fill="#e8efea"/>
+            <circle cx="76" cy="55" r="49" fill="#eff6f0"/>
+            <g transform="rotate(-8 72 54)">
+              <rect x="39" y="15" width="68" height="88" rx="8" fill="#a1c9b6" stroke="#679d8d" stroke-width="2"/>
+              <rect x="46" y="22" width="54" height="74" rx="4" fill="#fff"/>
+              <path d="M60 18h6a7 7 0 0 1 14 0h6v9H60z" stroke="#408272" stroke-width="3" fill="#568f7e" stroke-linejoin="round"/>
+              <circle cx="73" cy="17.5" r="2.6" fill="#e8f3ec"/>
+              <path d="M71 43h19M71 59h19M71 75h13" stroke="#b3cabe" stroke-width="3.8" stroke-linecap="round"/>
+              <path d="m54 42 3 3 6-7m-9 20 3 3 6-7" stroke="#539580" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="54" y="71" width="8" height="8" rx="1" stroke="#a8c4b9" stroke-width="2" fill="none"/>
+            </g>
+            <g transform="rotate(32 102 69)">
+              <rect x="96" y="39" width="13" height="52" rx="3" fill="#ffca67" stroke="#d69838" stroke-width="1.5"/>
+              <path d="M96 48h13v5H96z" fill="#528978"/><path d="m96 90 6.5 13 6.5-13z" fill="#e6ae67"/><path d="m99 96 3.5 7 3.5-7" fill="#325e54"/>
+            </g>
+            <path d="M18 37h9m-4.5-4.5v9M117 22h10m-5-5v10" stroke="#85b19e" stroke-width="2.8" stroke-linecap="round"/>
+            <circle cx="24" cy="74" r="3" fill="#edbb62"/><circle cx="132" cy="65" r="2.5" fill="#9bc3b1"/>
+          </svg>
+          <h3>尚無盤點紀錄</h3>
+          <p>完成登記後，紀錄會顯示在這裡</p>
+        </div>
+        <ol id="records"></ol>
+        <button id="moreRecords" hidden>顯示更多紀錄</button>
+        <button class="plain danger" id="clearAll" hidden><svg class="ico"><use href="#trash"/></svg>清除全部紀錄</button>
+      </section>
+    </div>
+    <span id="saveState" role="status" hidden></span>
+    <div id="issuePage" hidden>
+      <div class="issueBar batchActions">
+        <button id="newBatch" class="primary">新增工單</button>
+        <button id="clearDetail" class="danger" disabled>清除工單明細</button>
+      </div>
+      <section class="card">
+        <div class="issueBar">
+          <h2><span class="step">1</span>工單明細（選填）</h2>
+          <input hidden type="file" id="detailFile" accept=".xlsx,.xls,.csv,.htm,.html">
+          <button id="importDetail">匯入工單明細</button>
+        </div>
+        <p id="issueStockLink" class="stockLink"></p>
+        <p id="detailHint">沒有 ERP 明細？直接在下方加入料號。</p>
+        <div id="importError" role="alert" class="loss" hidden></div>
+      </section>
+      <dialog id="workDetails" aria-labelledby="detailTitle">
+        <h2 id="detailTitle"></h2>
+        <div id="detailList"></div>
+        <form method="dialog"><button class="primary">關閉</button></form>
+      </dialog>
+      <dialog id="duplicateDialog" aria-labelledby="duplicateTitle" aria-describedby="duplicateNumbers">
+        <h2 id="duplicateTitle">以下工單號先前已發過料：</h2>
+        <div id="duplicateNumbers"></div>
+        <div>確定要再次匯入嗎？</div>
+        <form method="dialog" class="issueBar batchActions">
+          <button value="cancel" autofocus>取消</button>
+          <button value="import" class="primary">確定</button>
+        </form>
+      </dialog>
+      <dialog id="finishDialog" aria-labelledby="finishTitle">
+        <h2 id="finishTitle">確認完成發料</h2>
+        <div id="finishSummary"></div>
+        <div class="issueBar batchActions">
+          <button id="revise" autofocus>返回修改</button>
+          <button id="completeIssue" class="primary">仍要完成</button>
+        </div>
+      </dialog>
+      <div id="orderDetail">
+        <section class="card">
+          <h2><span class="step">2</span>發料登記</h2>
+          <div class="issueBar" id="issueHeading">
+            <strong id="outputName"></strong>
+            <select id="issueSort" aria-label="發料排序" hidden>
+              <option value="original">原序</option>
+              <option value="part">料號 A→Z</option>
+              <option value="location">儲位 A→Z</option>
+              <option value="plan">數量 小→大</option>
+            </select>
+          </div>
+          <form id="issueForm" novalidate>
+            <label for="issuePart">料號</label>
+            <div class="issueBar">
+              <input id="issuePart" autocomplete="off" required autocapitalize="characters" autocorrect="off" spellcheck="false"
+                role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="issuePartOptions">
+              <div class="options" id="issuePartOptions" role="listbox" aria-label="發料料號選項" hidden></div>
+              <button type="button" id="issueScan"><svg class="ico"><use href="#camera"/></svg>掃描</button>
+              <button class="primary">加入料號</button>
+            </div>
+          </form>
+          <p id="stockHint"></p>
+          <div class="issueBar">
+            <b id="orderProgress" role="status"></b>
+            <button id="finishOrderBtn">完成發料</button>
+          </div>
+          <div id="unfinishedPrompt" role="alert" hidden></div>
+          <div id="issueRows"></div>
+        </section>
+        <section class="card" id="issueOutput">
+          <h2>發料明細輸出</h2>
+          <div class="issueBar orderSync"><button id="copyIssue">複製到剪貼簿</button><button class="primary" id="exportIssue">匯出 Excel</button></div>
+        </section>
+      </div>
+    </div>
+    <div id="returnPage" hidden>
+      <section class="card">
+        <h2>回料盤損</h2>
+        <select id="returnOrders" aria-label="已發料工單"></select>
+        <button id="loadReturn" class="primary">帶出已發料工單</button>
+        <p id="returnMessage" role="status"></p>
+      </section>
+      <section class="card" id="returnDetail" hidden>
+        <h2 id="returnName"></h2>
+        <p>盤盈盤損＝應發量 −（實發量 − 回料量）。負數（紅色）為盤損，正數為盤盈。未回料請留空，確認無回料請填 0。</p>
+        <div id="returnRows"></div>
+      </section>
+      <section class="card" id="returnOutput" hidden>
+        <h2>回料盤損明細輸出</h2>
+        <div class="issueBar orderSync"><button id="copyReturn">複製到剪貼簿</button><button class="primary" id="exportReturn">匯出 Excel</button></div>
+        <table><thead></thead><tbody></tbody></table>
+      </section>
+    </div>
+  </main>
+  <dialog id="scanDialog" role="dialog" aria-modal="true" aria-labelledby="scanTitle" aria-describedby="scanStatus">
+    <div class="section-head">
+      <h2 id="scanTitle"><svg class="ico" aria-hidden="true"><use href="#camera"/></svg>掃描料號</h2>
+      <button type="button" id="scanCancel" autofocus>取消</button>
+    </div>
+    <div id="scanPreview" aria-hidden="true">
+      <video id="scanVideo" playsinline muted autoplay></video>
+      <div id="scanFrame"></div>
+    </div>
+    <div class="scan-info">
+      <p id="scanStatus" role="status"></p>
+      <p id="scanHint">只讀取料號，儲位依匯入的庫存清單帶入。</p>
+      <button type="button" id="scanTorch" aria-pressed="false" hidden><svg class="ico" aria-hidden="true"><use href="#flash"/></svg>手電筒</button>
+    </div>
+  </dialog>
+  <dialog id="calcDialog" role="dialog" aria-modal="true" aria-labelledby="calcTitle">
+    <div class="calc-panel">
+      <div class="section-head">
+        <h2 id="calcTitle"><svg class="ico" aria-hidden="true"><use href="#calculator"/></svg>盤點計算機</h2>
+        <button type="button" class="plain close" aria-label="關閉計算機"><svg class="ico"><use href="#close"/></svg></button>
+      </div>
+      <div class="calc-display">
+        <input id="calcExpression" aria-label="實際盤點數算式" placeholder="0" inputmode="none" readonly autofocus>
+        <div id="calcPreview" role="status"></div>
+      </div>
+      <div class="calc-summary">
+        <span>系統帳上數 <b id="calcSystem"></b></span>
+        <span>盤盈虧 <b id="calcDiff"></b></span>
+      </div>
+      <div class="calc-keys">
+        <button type="button" class="danger" aria-label="清除全部">C</button>
+        <button type="button" aria-label="左括號">(</button>
+        <button type="button" aria-label="右括號">)</button>
+        <button type="button" class="operator" aria-label="除以">÷</button>
+        <button type="button">7</button>
+        <button type="button">8</button>
+        <button type="button">9</button>
+        <button type="button" class="operator" aria-label="乘以">×</button>
+        <button type="button">4</button>
+        <button type="button">5</button>
+        <button type="button">6</button>
+        <button type="button" class="operator" aria-label="減">−</button>
+        <button type="button">1</button>
+        <button type="button">2</button>
+        <button type="button">3</button>
+        <button type="button" class="operator" aria-label="加">+</button>
+        <button type="button">0</button>
+        <button type="button" aria-label="小數點">.</button>
+        <button type="button" aria-label="退格">⌫</button>
+        <button type="button" class="primary">確定</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="stockDialog" aria-labelledby="stockTitle">
+    <div class="section-head">
+      <h2 id="stockTitle">庫存清單</h2><button class="plain close" aria-label="關閉庫存清單"><svg class="ico"><use href="#close"/></svg></button>
+    </div>
+    <input id="search" type="search" aria-label="搜尋庫存清單" placeholder="搜尋料號、倉庫或儲位" autocomplete="off">
+    <p id="results"></p>
+    <div class="stock-list">
+      <table>
+        <thead><tr><th>料號</th><th>倉庫</th><th>儲位</th><th>庫存數量</th></tr></thead>
+        <tbody id="stockRows"></tbody>
+      </table>
+      <button id="moreStock" hidden>顯示更多庫存</button>
+    </div>
+  </dialog>
+  <dialog id="copyDialog" aria-labelledby="copyTitle">
+    <div class="section-head">
+      <h2 id="copyTitle">手動複製</h2><button class="plain close" aria-label="關閉手動複製"><svg class="ico"><use href="#close"/></svg></button>
+    </div>
+    <p>瀏覽器無法自動複製。請選取下方表格文字，按「複製」後貼到 Excel。</p>
+    <textarea id="copyText" rows="8" aria-label="盤點紀錄文字" readonly></textarea>
+    <button id="selectText">全選文字</button>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# Only the app files are published.
+*
+!index.html
+!app.js
+!issues.js
+!scanner.js
+!stock.js
+!style.css
+!sw.js
+!manifest.webmanifest
+!icon.svg
+!lib/
+!lib/xlsx.full.min.js
+!lib/zxing.min.js
+!lib/zxing.LICENSE.txt
+!README.md
+!.gitignore
+!.nojekyll

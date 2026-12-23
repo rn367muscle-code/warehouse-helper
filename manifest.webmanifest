@@ -1,0 +1,19 @@
+{
+  "name": "倉庫番小幫手",
+  "short_name": "倉庫番小幫手",
+  "lang": "zh-Hant-TW",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#164c40",
+  "background_color": "#f5f6f2",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any"
+    }
+  ]
+}
